@@ -24,15 +24,16 @@ jobs:
       # Le connecteur est recopie tel quel dans les sites clients : une divergence
       # du contrat se verrait dans les libelles de facturation, chez le client.
       # La comparaison est donc automatique, et elle echoue des qu'un mot change.
+      #
+      # `scripts/verifier-connexion.mjs` n'est PAS joue ici : il verifie une
+      # installation reelle (MGS_PLATFORM_URL, MGS_SITE_KEY, MGS_SITE_SECRET
+      # dans un .env.local). En CI ces variables n'existent pas, et le script
+      # echouerait sur une installation, pas sur une erreur de code. Il reste
+      # un controle de l'opérateur, a lancer sur le poste.
       - name: Parité du contrat partagé
         env:
           MGS_GITHUB_TOKEN: ${{ secrets.MGS_GITHUB_TOKEN }}
         run: node scripts/verifier-contrat-partage.mjs
-
-      # Les controles hors ligne du connecteur : variables declarees, pas de SSRF,
-      # contrat coherent. Aucune requete n'est envoyee a la plateforme.
-      - name: Contrôles hors ligne du connecteur
-        run: node scripts/verifier-connexion.mjs
 
       # Le modele Next sert de reference au site client : sa compilation doit
       # rester possible, sinon le guide d'installation promet un modele casse.
