@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  valider:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      # Le connecteur est recopie tel quel dans les sites clients : une divergence
+      # du contrat se verrait dans les libelles de facturation, chez le client.
+      # La comparaison est donc automatique, et elle echoue des qu'un mot change.
+      - name: Parité du contrat partagé
+        env:
+          MGS_GITHUB_TOKEN: ${{ secrets.MGS_GITHUB_TOKEN }}
+        run: node scripts/verifier-contrat-partage.mjs
+
+      # Les controles hors ligne du connecteur : variables declarees, pas de SSRF,
+      # contrat coherent. Aucune requete n'est envoyee a la plateforme.
+      - name: Contrôles hors ligne du connecteur
+        run: node scripts/verifier-connexion.mjs
+
+      # Le modele Next sert de reference au site client : sa compilation doit
+      # rester possible, sinon le guide d'installation promet un modele casse.
+      - name: Compilation du modèle Next
+        working-directory: templates/next-generic
+        run: |
+          npm ci
+          npm run build
