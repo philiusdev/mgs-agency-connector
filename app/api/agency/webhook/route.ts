@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { purgerCacheAgence } from "@/lib/agency/space";
+import { validerSecretWebhook } from "@/lib/securite/secret-webhook";
 
 const schema = z.object({
   type: z.enum(["agence_modifiee", "prestation_ajoutee", "offre_modifiee", "abonnement_modifie", "demande_creee", "message_recu", "facture_impayee"]),
@@ -19,10 +20,14 @@ const schema = z.object({
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  /* 1. Secret partagé pour authentifier l'appel de la plateforme. */
+  /* 1. Secret partagé pour authentifier l'appel de la plateforme.
+   *    Comparaison en temps constant (`timingSafeEqual`) : une égalité simple
+   *    de chaînes fuit, par le temps de réponse, le préfixe deviné du secret.
+   *    Fail-closed comme avant : sans secret configuré côté serveur, tout
+   *    appel est refusé, même avec un en-tête vide. */
   const secret = request.headers.get("x-mgs-webhook-secret");
   const secretConfigure = process.env.MGS_WEBHOOK_SECRET;
-  if (!secretConfigure || secret !== secretConfigure) {
+  if (!validerSecretWebhook(secret, secretConfigure)) {
     return NextResponse.json({ error: "Non autorisé." }, { status: 401 });
   }
 
@@ -48,17 +53,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Données invalides." }, { status: 400 });
   }
 
-  const { type, donnees, timestamp } = parse.data;
+  const { type, timestamp } = parse.data;
 
   /* 4. Purge immédiate du cache « Mon agence » pour que le changement
    *    apparaisse au prochain rendu sans attendre l'expiration du cache. */
   await purgerCacheAgence(["/espace-client/agence", "/"]);
 
-  /* 5. Journaliser l'événement pour diagnostic. */
-  console.log(
-    `[mgs-agency] Webhook reçu : ${type} à ${timestamp}`,
-    donnees ? ` (${JSON.stringify(donnees).slice(0, 200)})` : "",
-  );
+  /* 5. Journaliser l'événement pour diagnostic. Le contenu `donnees` n'est
+   *    jamais écrit dans les logs, même tronqué : selon le type, il peut
+   *    porter un e-mail, un nom ou le contenu d'un message — des données
+   *    personnelles qui n'ont rien à faire dans un journal consultable.
+   *    Seules les métadonnées sûres partent dans la ligne : le type
+   *    d'événement et son horodatage. */
+  console.log(`[mgs-agency] Webhook reçu : ${type} à ${timestamp}`);
 
   return NextResponse.json({
     ok: true,

@@ -31,7 +31,7 @@ export function validerWebhookPlateforme(
  */
 export async function traiterWebhookPlateforme(
   type: string,
-  donnees: unknown,
+  _donnees: unknown,
   enTetes: Record<string, string | string[] | undefined>,
   payload: string,
 ): Promise<{ ok: boolean; raison?: string }> {
@@ -41,7 +41,10 @@ export async function traiterWebhookPlateforme(
     return { ok: false, raison: validation.raison };
   }
 
-  console.log(`[mgs-webhook] Événement reçu : ${type}`, JSON.stringify(donnees).slice(0, 200));
+  // Le contenu `_donnees` n'est jamais journalisé, même tronqué : il peut
+  // porter un e-mail, un nom ou le contenu d'un message. Seul le type
+  // d'événement part dans la ligne, comme dans la route webhook.
+  console.log(`[mgs-webhook] Événement reçu : ${type}`);
 
   // Purge immédiate du cache « Mon agence ».
   await purgerCacheAgence(["/espace-client/agence", "/"]);
