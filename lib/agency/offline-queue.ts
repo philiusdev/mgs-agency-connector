@@ -4,8 +4,8 @@
 // critiques (création de demande, envoi de message, réponse à devis) sont
 // stockées localement et synchronisées automatiquement à la reconnexion.
 //
-// Utilise Supabase local ou une file en mémoire avec persistence via
-// localStorage (côté navigateur) ou un fichier (côté serveur).
+// Utilise une file en mémoire avec persistance via localStorage (côté
+// navigateur) ou un fichier (côté serveur).
 
 import type { JobHorsLigne } from "./types";
 
