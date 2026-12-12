@@ -1,0 +1,7 @@
+# Graphify (local dev only) : exclusions du graphe de connaissances.
+# Le graphe reste sur la machine de développement, jamais commité ni déployé.
+.worktrees/
+graphify-out/
+.next/
+node_modules/
+.env*
