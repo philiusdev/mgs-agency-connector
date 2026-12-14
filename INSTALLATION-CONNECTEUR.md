@@ -327,6 +327,9 @@ MGS_AGENCY_WHATSAPP=22670123456
 MGS_AGENCY_EMAIL=contact@mindgraphixsolution.com
 MGS_CACHE_REVALIDATE_S=60
 MGS_AGENCY_REQUIRER_SESSION=1
+MGS_SITE_ADMIN_EMAILS=admin@votre-site-client
+MGS_API_URL=https://plateforme-votre-domaine
+MGS_SITE_SLUG=slug-du-site-au-centre-de-controle
 ```
 
 > ### 🔒 Règle absolue
@@ -363,6 +366,35 @@ a volontairement un formulaire de contact public.
 Les variables `MGS_AGENCY_*` sont un filet de sécurité : si la plateforme est
 injoignable, ces coordonnées restent affichées. Dès que la plateforme répond,
 c'est elle qui fait foi, même pour dire qu'elle n'a pas de numéro.
+
+---
+
+## 6 bis. Blocage en cas d'abonnement non réglé
+
+Les sites créés depuis le template `next-generic` reçoivent d'office
+`proxy.ts` (racine) et `lib/etat-site.ts`, copiés par `npm run template:sync`.
+Le proxy lit `GET <MGS_API_URL>/v1/public/etat-site?slug=<MGS_SITE_SLUG>`
+(cache 60 s ; repli sur `MGS_PLATFORM_URL` si `MGS_API_URL` est absent) et,
+seul un `bloque: true` explicite ferme le site.
+
+- **Fail-open total** : slug absent, API muette, réponse illisible ou non-200
+  — le site reste ouvert. Une panne de la plateforme ne ferme jamais le site.
+- **Exemptions** : `/api/` (les routes de paiement et de preuves de paiement
+  du template y vivent, donc le paiement reste possible), `/connexion`,
+  `/login`, `/auth`, `/admin`, les pages légales (`cgv`, `confidentialite`,
+  `cookies`, `faq`), `robots.txt`, `sitemap.xml`, `favicon.ico`,
+  `manifest.webmanifest` et `/_next/`.
+- **Aucun texte ne révèle la raison** : la page servie (503) est une
+  indisponibilité générique neutre, sans mention d'abonnement ni de
+  facturation, avec un lien discret « Connexion » vers `/connexion` pour que
+  le client puisse se connecter et régulariser.
+
+### Liste de vérification à la création d'un site
+
+- [ ] `MGS_SITE_KEY` présente et `MGS_SITE_SECRET` présent (jamais préfixés `NEXT_PUBLIC_`) ;
+- [ ] `MGS_SITE_ADMIN_EMAILS` renseigne les adresses administratives du site ;
+- [ ] `MGS_SITE_SLUG` renseigne le slug du site au centre de contrôle (absent = aucun blocage) ;
+- [ ] `MGS_API_URL` renseigne l'origine HTTPS de l'API d'état (repli `MGS_PLATFORM_URL`).
 
 ---
 

@@ -12,6 +12,8 @@ const copies = [
   ["app/api/agency", "app/api/agency"],
   ["lib/mgs-api", "lib/mgs-api"],
   ["lib/securite", "lib/securite"],
+  ["proxy.ts", "proxy.ts"],
+  ["lib/etat-site.ts", "lib/etat-site.ts"],
 ];
 
 for (const [sourcePath, destinationPath] of copies) {
