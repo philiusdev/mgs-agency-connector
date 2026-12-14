@@ -168,6 +168,15 @@ function estCodeStatut(valeur: string): valeur is CodeStatutDemande {
   return (STATUTS_DEMANDE as readonly string[]).includes(valeur);
 }
 
+/* Statuts reels d'un devis formel (`agency_quotes.status`) : tout autre
+ * libelle lu dans la reponse vaut « aucun devis lu » (`null`), ce qui
+ * conserve le repli historique de l'ecran plutot que de cacher a tort. */
+const STATUTS_DEVIS_CONNUS = ["brouillon", "envoye", "accepte", "refuse"] as const;
+type CodeStatutDevisConnu = (typeof STATUTS_DEVIS_CONNUS)[number];
+function estCodeStatutDevis(valeur: string): valeur is CodeStatutDevisConnu {
+  return (STATUTS_DEVIS_CONNUS as readonly string[]).includes(valeur);
+}
+
 function estCodeEvenement(valeur: string): valeur is CodeTypeEvenement {
   return (TYPES_EVENEMENT as readonly string[]).includes(valeur);
 }
@@ -414,6 +423,10 @@ function normaliserDemande(brut: unknown): DemandeAffiche | null {
     statut: estCodeStatut(brutStatut) ? brutStatut : "nouvelle",
     statut_libelle: texteCourt(record?.statut_libelle, 80) || decrireStatut(brutStatut),
     statut_connu: estCodeStatut(brutStatut),
+    devis_statut: (() => {
+      const brut = texteCourt(record?.devis_statut, 40);
+      return estCodeStatutDevis(brut) ? brut : null;
+    })(),
     terminal: record?.terminal === true,
     site_id: texteCourt(record?.site_id, 64) || null,
     service_id: texteCourt(record?.service_id, 64) || null,
