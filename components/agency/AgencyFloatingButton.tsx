@@ -264,7 +264,7 @@ export function AgencyFloatingButton(props: AgencyFloatingButtonProps) {
                 <h2 className="agency-tiroir-titre" id={identifiantTitre}>
                   {space.identite?.nom ?? "Mon agence"}
                 </h2>
-                <p className="agency-tiroir-sous-titre">MindGraphixSolution</p>
+                <p className="agency-tiroir-sous-titre">Mind Graphix Solution</p>
               </div>
               <button
                 type="button"
