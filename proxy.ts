@@ -128,6 +128,20 @@ function avecCookies(source: Response | null, cible: NextResponse): NextResponse
   return cible;
 }
 
+/**
+ * Laisse passer en posant le chemin dans un en-tête de requête.
+ *
+ * Le layout racine ne connaît pas l'URL courante : sans ce relais, il ne peut
+ * pas masquer le bouton flottant sur `/admin` ou `/connexion`. L'en-tête est
+ * écrit ici, sur une copie des en-têtes reçus : un visiteur qui enverrait son
+ * propre `x-mgs-chemin` le voit écrasé, jamais honoré.
+ */
+function suivantAvecChemin(request: NextRequest): NextResponse {
+  const headers = new Headers(request.headers);
+  headers.set("x-mgs-chemin", request.nextUrl.pathname);
+  return NextResponse.next({ request: { headers } });
+}
+
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -158,12 +172,12 @@ export default async function proxy(request: NextRequest) {
   }
 
   if (EXCLUS.some((prefixe) => pathname.startsWith(prefixe))) {
-    return NextResponse.next();
+    return suivantAvecChemin(request);
   }
   if (await siteBloque()) {
     return pageIndisponible();
   }
-  return NextResponse.next();
+  return suivantAvecChemin(request);
 }
 
 export const config = {
