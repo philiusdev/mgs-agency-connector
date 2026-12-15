@@ -60,12 +60,19 @@ export async function mgsFetch<T>(
   }
 
   let reponse: Response;
+  // Borne de 4 s, comme `callAgenceAvecDetail` : une API qui pend ne doit
+  // pas retenir la page indéfiniment. Le signal de l'appelant, quand il y
+  // en a un, reste maître ; sinon le nôtre coupe l'appel (le `catch`
+  // ci-dessous le rend alors en 503 explicite, jamais en attente infinie).
+  const controleur = new AbortController();
+  const delai = setTimeout(() => controleur.abort(), 4000);
   try {
     reponse = await fetch(url, {
       ...init,
       headers,
       cache: "no-store",
       redirect: "manual",
+      signal: init.signal ?? controleur.signal,
     });
   } catch (erreur) {
     console.error("[mgs-api] requete impossible", { chemin, erreur });
@@ -76,6 +83,8 @@ export async function mgsFetch<T>(
       code: "API_INDISPONIBLE",
       headers: new Headers(),
     };
+  } finally {
+    clearTimeout(delai);
   }
 
   const setCookies = setCookiesMgs(reponse.headers);

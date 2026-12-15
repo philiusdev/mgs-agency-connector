@@ -6,16 +6,20 @@ depuis le dépôt parent.
 
 ## Authentification et accès admin
 
-Le site utilise le projet Supabase partagé. La connexion admin est faite par
-email OTP/lien, sans création implicite de compte. `MGS_SITE_ADMIN_EMAILS`
-contient la ou les adresses autorisées, séparées par des virgules. Côté
-plateforme, chaque site Vercel reçoit sa propre liste. Le premier compte admin
-doit être invité dans Supabase Auth avant la connexion.
+La connexion passe uniquement par le centre de contrôle (API MGS, Better
+Auth) — aucune configuration d'authentification externe sur le site. La page
+`/connexion` demande un lien magique et un code OTP à 6 chiffres : le
+formulaire poste sur `/api/connexion` (relais serveur vers
+`POST /v1/auth/lien` du centre), puis vérifie le code via le relais
+`/api/auth/*` monté par ce site. Le lien reçu par e-mail porte le jeton sur
+`/admin?token=…` ; le proxy (`proxy.ts`) l'échange côté serveur avant tout
+refus et redirige sans le jeton. Les cookies de session sont ceux du centre,
+recopiés par les relais serveur : aucun secret n'est exposé au navigateur.
 
-Le lien e-mail passe par le relais fixe `MGS_PLATFORM_URL/auth/site-callback`.
-MGS retrouve l'adresse HTTPS depuis l'identifiant `MGS_SITE_ID` en base, puis
-redirige le code vers `/auth/callback` du site. Cette méthode n'exige ni jeton
-Supabase Management ni allow-list wildcard sur `*.vercel.app`.
+L'accès admin reste borné par `MGS_SITE_ADMIN_EMAILS` (adresses autorisées,
+séparées par des virgules), relue à chaque accès au panneau `/admin` depuis
+la session validée par le centre. Le compte doit exister au centre :
+`connexion` ne crée jamais de compte.
 
 ## Variables du projet
 
@@ -24,8 +28,9 @@ production, configurez les mêmes valeurs dans les variables secrètes du projet
 d’hébergement. `MGS_SITE_SECRET` ne doit jamais être exposé avec le préfixe
 `NEXT_PUBLIC_`.
 
-Le déploiement automatique configure les valeurs partagées MGS/Supabase et les
-identifiants propres au site. Il ne publie pas le secret dans le dépôt.
+Le déploiement automatique configure les variables MGS du site (voir la
+liste exacte dans `.env.example`) et les identifiants propres au site. Il ne
+publie pas le secret dans le dépôt.
 
 ## Santé et préparation métier
 

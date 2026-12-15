@@ -2,12 +2,17 @@ import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Configuration publique de connexion remise à l'application mobile : l'URL
+ * de l'API centre (où l'application se connecte) et l'identifiant du site.
+ * Aucun secret ici — les identifiants du site restent sur le serveur du
+ * site et ne sont jamais livrés au bundle mobile.
+ */
 export async function GET() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const apiUrl = (process.env.MGS_API_URL || process.env.MGS_PLATFORM_URL || "").trim().replace(/\/+$/, "");
   const platformUrl = process.env.MGS_PLATFORM_URL;
   const siteId = process.env.MGS_SITE_ID;
-  if (!supabaseUrl || !supabaseAnonKey || !platformUrl || !siteId) {
+  if (!apiUrl || !platformUrl || !siteId) {
     return NextResponse.json(
       { error: "La configuration publique de connexion est absente." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
@@ -16,8 +21,7 @@ export async function GET() {
 
   return NextResponse.json(
     {
-      supabase_url: supabaseUrl,
-      supabase_anon_key: supabaseAnonKey,
+      api_url: apiUrl,
       platform_url: platformUrl,
       site_id: siteId,
     },

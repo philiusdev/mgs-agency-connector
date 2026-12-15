@@ -1,7 +1,7 @@
-import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 
 import { callAgency } from "@/lib/agency/client";
+import { apiInterneUrl } from "@/lib/mgs-api/config";
 
 export const dynamic = "force-dynamic";
 
@@ -14,29 +14,46 @@ function administrateursAutorises(): Set<string> {
   );
 }
 
+/**
+ * Passerelle mobile : le jeton Bearer de l'application est validé auprès de
+ * l'API centre (`GET /api/auth/get-session`, plugin bearer de Better Auth) —
+ * jamais localement. Seul un administrateur configuré du site accède ensuite
+ * au relais agence, qui présente les identifiants du site côté serveur.
+ */
 export async function GET(request: Request) {
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token || token.length > 8192) {
     return NextResponse.json({ error: "Connexion requise." }, { status: 401 });
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !anonKey || !process.env.MGS_SITE_KEY || !process.env.MGS_SITE_SECRET) {
+  if (!process.env.MGS_SITE_KEY || !process.env.MGS_SITE_SECRET) {
     console.error("[mgs-mobile] La passerelle du site n’est pas configurée.");
     return NextResponse.json({ error: "Le connecteur du site est momentanément indisponible." }, { status: 503 });
   }
 
-  const supabase = createClient(url, anonKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data.user?.email) {
+  let email: string | null = null;
+  try {
+    const reponse = await fetch(`${apiInterneUrl()}/api/auth/get-session`, {
+      headers: { authorization: `Bearer ${token}` },
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (reponse.ok) {
+      const payload = (await reponse.json().catch(() => null)) as {
+        user?: { email?: unknown } | null;
+      } | null;
+      email = typeof payload?.user?.email === "string" ? payload.user.email : null;
+    }
+  } catch {
+    return NextResponse.json({ error: "Le connecteur du site est momentanément indisponible." }, { status: 503 });
+  }
+
+  if (!email) {
     return NextResponse.json({ error: "Session invalide ou expirée." }, { status: 401 });
   }
 
-  const email = data.user.email.trim().toLowerCase();
-  if (!administrateursAutorises().has(email)) {
+  if (!administrateursAutorises().has(email.trim().toLowerCase())) {
     return NextResponse.json({ error: "Cet utilisateur n’est pas autorisé à gérer le site." }, { status: 403 });
   }
 

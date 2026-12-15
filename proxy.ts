@@ -1,6 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { analyserEtatSite, lireSlugSite } from "./lib/etat-site";
+import { setCookiesMgs } from "./lib/mgs-api/cookies";
+import {
+  decisionLienMagique,
+  urlLienInvalide,
+  urlSansJeton,
+} from "./lib/mgs-api/lien-magique";
+import { echangerLienMagiquePourProxy, sessionValidePourProxy } from "./lib/mgs-api/proxy";
 
 /**
  * Page d'indisponibilité discrète quand le centre indique que le site est
@@ -9,6 +16,14 @@ import { analyserEtatSite, lireSlugSite } from "./lib/etat-site";
  * client puisse se connecter et régulariser — les routes de paiement et de
  * preuves vivent sous `/api/`, donc exemptées aussi.
  * Fail-open : slug absent, API muette ou réponse illisible = site ouvert.
+ *
+ * LE LIEN MAGIQUE PASSE AVANT TOUT REFUS (patron vitrine) : les e-mails
+ * portent le jeton sur `/admin?token=…` ; sans échange préalable, la page
+ * répondrait la connexion en effaçant la query et le jeton ne serait jamais
+ * consommé. La session n'est relue au centre que lorsqu'un jeton est présent
+ * sur la cible — le gabarit ne protège pas `/admin` dans le proxy, la page
+ * le fait elle-même (`lireSessionAdmin`). Décision bornée dans
+ * `lib/mgs-api/lien-magique.ts`, échange dans `lib/mgs-api/proxy.ts`.
  */
 
 const EXCLUS = [
@@ -106,8 +121,42 @@ a{color:#b33a00;font-weight:600}
   });
 }
 
+function avecCookies(source: Response | null, cible: NextResponse): NextResponse {
+  for (const cookie of source ? setCookiesMgs(source.headers) : []) {
+    cible.headers.append("set-cookie", cookie);
+  }
+  return cible;
+}
+
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Lien magique d'abord (voir l'en-tête) : seul un GET sur `/admin` porteur
+  // d'un jeton déclenche la relecture de session et l'échange éventuel,
+  // avant même le blocage d'abonnement ci-dessous.
+  if (request.method === "GET" && pathname === "/admin" && request.nextUrl.searchParams.has("token")) {
+    const { valide, reponse } = await sessionValidePourProxy(request);
+    const decision = decisionLienMagique({
+      methode: request.method,
+      pathname,
+      jeton: request.nextUrl.searchParams.get("token"),
+      sessionValide: valide,
+    });
+    if (decision.action === "echanger") {
+      const reponseEchange = await echangerLienMagiquePourProxy(decision.jeton);
+      if (reponseEchange?.ok) {
+        return avecCookies(reponseEchange, NextResponse.redirect(urlSansJeton(request.nextUrl), 307));
+      }
+      return avecCookies(reponse, NextResponse.redirect(urlLienInvalide(request.nextUrl), 307));
+    }
+    if (decision.action === "lien-invalide") {
+      return avecCookies(reponse, NextResponse.redirect(urlLienInvalide(request.nextUrl), 307));
+    }
+    if (decision.action === "retirer-jeton") {
+      return avecCookies(reponse, NextResponse.redirect(urlSansJeton(request.nextUrl), 307));
+    }
+  }
+
   if (EXCLUS.some((prefixe) => pathname.startsWith(prefixe))) {
     return NextResponse.next();
   }

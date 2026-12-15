@@ -150,6 +150,14 @@ button, input { font: inherit; }
 .site-auth button { min-height: 45px; padding: 11px 15px; border: 0; border-radius: 999px; background: var(--site-accent); color: white; font-weight: 700; cursor: pointer; }
 .site-auth button:disabled { opacity: .6; cursor: wait; }
 .site-message { margin-top: 16px; }
+.site-auth-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.site-code { margin-top: 18px; }
+.site-code-libelle { display: block; font-size: .83rem; font-weight: 650; margin-bottom: 10px; }
+.site-code-cases { display: flex; gap: 8px; }
+.site-auth .site-code-case { width: 44px; height: 52px; padding: 0; text-align: center; font-size: 1.3rem; font-weight: 700; }
+.site-code-case-remplie { border-color: var(--site-accent) !important; }
+.site-code-erreur { min-height: 1.65em; margin-top: 6px; }
+.site-code-erreur-texte { color: #b3261e; }
 
 @media (max-width: 900px) {
   .site-hero { gap: 48px; padding-right: 7vw; padding-left: 7vw; }

@@ -125,15 +125,16 @@ test("le mobile authentifie les administrateurs et ne livre jamais de clé MGS d
     readFile(new URL("../.github/workflows/build-client-android.yml", import.meta.url), "utf8"),
   ]);
 
-  const authCheck = gateway.indexOf("auth.getUser(token)");
-  const adminCheck = gateway.indexOf("administrateursAutorises().has(email)");
+  const authCheck = gateway.indexOf("api/auth/get-session");
+  const adminCheck = gateway.indexOf("administrateursAutorises().has(email");
   const platformCall = gateway.indexOf("await callAgency");
   assert.ok(authCheck < adminCheck && adminCheck < platformCall);
   assert.match(app, /expo-secure-store/);
   assert.doesNotMatch(app, /MGS_SITE_(?:KEY|SECRET)/);
   assert.match(login, /auth-email-start/);
   assert.match(login, /verifyOtp/);
-  assert.match(config, /supabase_anon_key/);
+  assert.match(config, /api_url/);
+  assert.doesNotMatch(config, /supabase/);
   assert.doesNotMatch(config, /MGS_SITE_(?:KEY|SECRET)/);
   assert.match(workflow, /workflow_dispatch/);
   assert.match(workflow, /assembleDebug/);
