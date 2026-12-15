@@ -1,4 +1,3 @@
-import { AppState, type AppStateStatus } from "react-native";
 import {
   createContext,
   useContext,
@@ -6,63 +5,69 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { Session, SupabaseClient } from "@supabase/supabase-js";
+
+import { deconnecterCentre } from "../lib/auth-centre";
+import {
+  chargerSessionCentre,
+  effacerSessionCentre,
+  sauverSessionCentre,
+  type SessionCentre,
+} from "../lib/session";
 
 type AuthContextValue = {
-  client: SupabaseClient;
+  apiUrl: string;
   websiteUrl: string;
-  platformUrl: string;
-  siteId: string;
-  session: Session | null;
+  session: SessionCentre | null;
   loading: boolean;
+  connecter: (session: SessionCentre) => Promise<void>;
+  deconnecter: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({
-  client,
+  apiUrl,
   websiteUrl,
-  platformUrl,
-  siteId,
   children,
 }: {
-  client: SupabaseClient;
+  apiUrl: string;
   websiteUrl: string;
-  platformUrl: string;
-  siteId: string;
   children: ReactNode;
 }) {
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<SessionCentre | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    void client.auth.getSession().then(({ data, error }) => {
-      if (!active) return;
-      if (error) console.error("[mgs-mobile] Session Supabase illisible.", error.message);
-      setSession(data.session);
-      setLoading(false);
-    });
-
-    const { data: subscription } = client.auth.onAuthStateChange((_event, nextSession) => {
-      if (active) setSession(nextSession);
-    });
-    const onAppStateChange = (state: AppStateStatus) => {
-      if (state === "active") client.auth.startAutoRefresh();
-      else client.auth.stopAutoRefresh();
-    };
-    const appState = AppState.addEventListener("change", onAppStateChange);
-    if (AppState.currentState === "active") client.auth.startAutoRefresh();
-
+    void chargerSessionCentre()
+      .then((saved) => {
+        if (active) setSession(saved);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
-      subscription.subscription.unsubscribe();
-      appState.remove();
-      client.auth.stopAutoRefresh();
     };
-  }, [client]);
+  }, []);
 
-  return <AuthContext.Provider value={{ client, websiteUrl, platformUrl, siteId, session, loading }}>{children}</AuthContext.Provider>;
+  async function connecter(next: SessionCentre) {
+    await sauverSessionCentre(next);
+    setSession(next);
+  }
+
+  async function deconnecter() {
+    const current = session;
+    setSession(null);
+    if (current) await deconnecterCentre(apiUrl, current.token);
+    await effacerSessionCentre().catch(() => undefined);
+  }
+
+  return (
+    <AuthContext.Provider value={{ apiUrl, websiteUrl, session, loading, connecter, deconnecter }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextValue {

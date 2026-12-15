@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useAuth } from "../context/auth";
+import { demanderCodeCentre, verifierCodeCentre } from "../lib/auth-centre";
 
 export default function LoginScreen() {
-  const { client, loading, platformUrl, session, siteId } = useAuth();
+  const { apiUrl, connecter, loading, session } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -23,39 +24,7 @@ export default function LoginScreen() {
     setError(null);
     setNotice(null);
     try {
-      const callback = new URL("/auth/site-callback", platformUrl);
-      callback.searchParams.set("site_id", siteId);
-      const { data, error: functionError } = await client.functions.invoke<{
-        ok?: boolean;
-        error?: string;
-        delivery?: string;
-      }>("auth-email-start", {
-        body: {
-          brand: "mgs",
-          siteId,
-          email: email.trim().toLowerCase(),
-          emailRedirectTo: callback.toString(),
-          clientSendsEmail: true,
-        },
-      });
-      if (functionError) {
-        const context = functionError.context;
-        const result = context instanceof Response
-          ? await context.clone().json().catch(() => null) as { error?: string } | null
-          : null;
-        throw new Error(result?.error ?? "Impossible d’envoyer le code de connexion.");
-      }
-      if (!data?.ok) throw new Error(data?.error ?? "Impossible d’envoyer le code de connexion.");
-
-      if (data.delivery === "supabase_auth_smtp") {
-        const { error: sendError } = await client.auth.signInWithOtp({
-          email: email.trim().toLowerCase(),
-          options: { shouldCreateUser: false, emailRedirectTo: callback.toString() },
-        });
-        if (sendError) throw sendError;
-      } else if (data.delivery !== undefined) {
-        throw new Error("Le service de connexion a renvoyé une réponse inattendue.");
-      }
+      await demanderCodeCentre(apiUrl, email);
       setStep("code");
       setNotice("Un code de connexion a été envoyé par e-mail.");
     } catch (cause) {
@@ -70,12 +39,8 @@ export default function LoginScreen() {
     setError(null);
     setNotice(null);
     try {
-      const payload = { email: email.trim().toLowerCase(), token: code.trim() };
-      let verification = await client.auth.verifyOtp({ ...payload, type: "email" });
-      if (verification.error) {
-        verification = await client.auth.verifyOtp({ ...payload, type: "magiclink" });
-      }
-      if (verification.error) throw verification.error;
+      const next = await verifierCodeCentre(apiUrl, email, code);
+      await connecter(next);
       router.replace("/");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Code invalide ou expiré. Vérifiez-le et réessayez.");
@@ -108,7 +73,7 @@ export default function LoginScreen() {
           accessibilityLabel="Code de connexion"
           autoComplete="one-time-code"
           keyboardType="number-pad"
-          maxLength={8}
+          maxLength={6}
           onChangeText={(value) => setCode(value.replace(/\D/g, ""))}
           placeholder="Code reçu par e-mail"
           style={styles.input}

@@ -117,10 +117,11 @@ test("la sonde universelle est incluse dans le modèle généré", async () => {
 });
 
 test("le mobile authentifie les administrateurs et ne livre jamais de clé MGS dans le bundle", async () => {
-  const [gateway, app, login, config, workflow] = await Promise.all([
+  const [gateway, app, login, authCentre, config, workflow] = await Promise.all([
     readFile(new URL("../templates/next-generic/app/api/mobile/agency/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../templates/expo-generic/mobile/src/lib/supabase.ts", import.meta.url), "utf8"),
+    readFile(new URL("../templates/expo-generic/mobile/src/lib/session.ts", import.meta.url), "utf8"),
     readFile(new URL("../templates/expo-generic/mobile/src/app/login.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../templates/expo-generic/mobile/src/lib/auth-centre.ts", import.meta.url), "utf8"),
     readFile(new URL("../templates/next-generic/app/api/mobile/config/route.ts", import.meta.url), "utf8"),
     readFile(new URL("../.github/workflows/build-client-android.yml", import.meta.url), "utf8"),
   ]);
@@ -131,8 +132,10 @@ test("le mobile authentifie les administrateurs et ne livre jamais de clé MGS d
   assert.ok(authCheck < adminCheck && adminCheck < platformCall);
   assert.match(app, /expo-secure-store/);
   assert.doesNotMatch(app, /MGS_SITE_(?:KEY|SECRET)/);
-  assert.match(login, /auth-email-start/);
-  assert.match(login, /verifyOtp/);
+  assert.match(login, /auth-centre/);
+  assert.doesNotMatch(login, /auth-email-start|verifyOtp|signInWithOtp/);
+  assert.match(authCentre, /email-otp\/send-verification-otp/);
+  assert.match(authCentre, /sign-in\/email-otp/);
   assert.match(config, /api_url/);
   assert.doesNotMatch(config, /supabase/);
   assert.doesNotMatch(config, /MGS_SITE_(?:KEY|SECRET)/);

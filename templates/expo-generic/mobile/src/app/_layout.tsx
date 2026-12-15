@@ -5,7 +5,6 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 
 import type { ConfigurationMobile } from "../lib/configuration";
 import { chargerConfiguration } from "../lib/configuration";
-import { creerClientSupabase } from "../lib/supabase";
 import { AuthProvider } from "../context/auth";
 
 export default function RootLayout() {
@@ -44,12 +43,7 @@ export default function RootLayout() {
   }
 
   return (
-    <AuthProvider
-      client={creerClientSupabase(config)}
-      websiteUrl={config.websiteUrl}
-      platformUrl={config.platformUrl}
-      siteId={config.siteId}
-    >
+    <AuthProvider apiUrl={config.apiUrl} websiteUrl={config.websiteUrl}>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#f2f0eb" } }} />
     </AuthProvider>

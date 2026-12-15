@@ -34,12 +34,12 @@ async function chargerAgence(websiteUrl: string, token: string): Promise<AgencyD
 }
 
 export default function HomeScreen() {
-  const { client, session, loading, websiteUrl } = useAuth();
+  const { deconnecter, session, loading, websiteUrl } = useAuth();
   const router = useRouter();
   const [data, setData] = useState<AgencyData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const token = session?.access_token;
+  const token = session?.token;
 
   useEffect(() => {
     if (!loading && !session) router.replace("/login");
@@ -107,9 +107,8 @@ export default function HomeScreen() {
       <Pressable
         accessibilityRole="button"
         onPress={async () => {
-          const { error: signOutError } = await client.auth.signOut();
-          if (signOutError) setError("La déconnexion n’a pas abouti. Réessayez.");
-          else router.replace("/login");
+          await deconnecter();
+          router.replace("/login");
         }}
         style={styles.secondaryButton}
       >
