@@ -343,10 +343,17 @@ function CarteDemande({
       {/* La réponse n'est proposée que là où la plateforme l'autorise : le code
           `en_attente_client` signifie littéralement que la demande attend le
           client. Une demande terminale n'a plus rien à répondre, et un bouton qui
-          échouerait serait pire que son absence. */}
-      {demande.statut === "en_attente_client" && reponse.possible && !decisionLocale && (
-        <ActionsDevis demande={demande} reponse={reponse} />
-      )}
+          échouerait serait pire que son absence. Un devis formel présent mais
+          jamais envoyé (`brouillon`) ou déjà tranché cache aussi les boutons :
+          la plateforme refuserait la décision (409). `devis_statut === null`
+          (aucun devis formel, ou réponse d'un ancien backend) conserve le
+          repli historique sur la demande seule. */}
+      {demande.statut === "en_attente_client" &&
+        reponse.possible &&
+        !decisionLocale &&
+        (demande.devis_statut === null || demande.devis_statut === "envoye") && (
+          <ActionsDevis demande={demande} reponse={reponse} />
+        )}
 
       {evenements.length > 0 && <Chrono evenements={evenements} />}
     </article>
