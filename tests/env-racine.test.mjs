@@ -37,6 +37,11 @@ test("toute variable lue par le connecteur racine figure dans .env.example", asy
   assert.deepEqual(manquantes, []);
 });
 
+test("aucune variable Supabase ne subsiste dans le .env racine copié vers les sites", async () => {
+  const env = await lire(".env.example");
+  assert.doesNotMatch(env, /SUPABASE/);
+});
+
 test("aucun secret n'est documenté avec le préfixe public NEXT_PUBLIC_", async () => {
   const env = await lire(".env.example");
   assert.doesNotMatch(env, /^NEXT_PUBLIC_[A-Z_]*SECRET/m);

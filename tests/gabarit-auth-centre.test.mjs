@@ -35,6 +35,10 @@ test("aucune exigence Supabase ne subsiste dans le gabarit", async () => {
   const paquet = JSON.parse(await lire(TPL + "package.json"));
   assert.equal(paquet.dependencies["@supabase/ssr"], undefined);
   assert.equal(paquet.dependencies["@supabase/supabase-js"], undefined);
+  // Dépendances directes des imports du gabarit (zod, server-only) : déclarées,
+  // jamais seulement transitives via eslint.
+  assert.ok(paquet.dependencies["zod"], "zod doit être une dépendance directe");
+  assert.ok(paquet.dependencies["server-only"], "server-only doit être une dépendance directe");
 });
 
 test("le relais /api/auth/* transmet cookies et hôte d'origine vers l'API centre", async () => {

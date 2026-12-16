@@ -33,13 +33,13 @@ Comptez une vingtaine de minutes.
 
 ## 0. Ce que le connecteur exige de votre site (à vérifier en premier)
 
-1. `export function createClient()` dans `@/lib/supabase/server`. Le connecteur
-   l'appelle ; sans elle, les cinq routes d'agence échouent au premier appel.
-2. Une table `public.profiles` dans la base du site, avec `id` (le compte
-   `auth.users`) et une colonne `role`. Une valeur inscrite dans
-   `ROLES_ADMINISTRATION` — `admin` — est ce qui autorise l'accès à l'espace
-   d'agence. Sans cette table, l'espace n'est jamais monté.
-3. Une migration de `profiles` au démarrage de chaque site client.
+1. Le module `@/lib/mgs-api/session` copié au chapitre 4 (`lireSessionMgs()`).
+   Le connecteur l'appelle ; sans lui, les cinq routes d'agence échouent au
+   premier appel. Le site ne fournit ni client d'authentification ni table.
+2. `MGS_SITE_ADMIN_EMAILS` réglée sur ce site : l'e-mail de la session qui y
+   figure (ou un compte administrateur de la plateforme au centre) obtient le
+   rôle `admin` et ouvre l'espace d'agence. Sans l'une ni l'autre, l'espace
+   n'est jamais monté.
 
 Le détail et le mode d'emploi sont en [2.1](#21-ce-que-le-site-doit-fournir-à-lauthentification).
 
@@ -78,35 +78,27 @@ Si le site est en **Expo / React Native** (application mobile), lisez le
 ### 2.1 Ce que le site doit fournir à l'authentification
 
 `app/api/agency/_interne/securite.ts` est **le seul fichier du connecteur qui
-dépend de votre auth** : c'est là que se trouvent l'appel à `createClient()`, la
-lecture de `public.profiles` et le contrôle du rôle. Les cinq routes du dossier
-(`heartbeat`, `request`, `requests`, `requests/reponse`, `revalidate`) en dépendent
-toutes, et aucune autre n'a d'exigence sur votre base de données.
+dépend de votre auth** : il lit la session du centre par `lireSessionMgs()`
+(`@/lib/mgs-api/session`, copié avec le connecteur au chapitre 4), qui fait
+valider le cookie du visiteur par `GET /v1/me` côté API MGS centrale
+(Better Auth), et il accorde le rôle d'administration. Les cinq routes du
+dossier (`heartbeat`, `request`, `requests`, `requests/reponse`, `revalidate`)
+en dépendent toutes, et aucune autre n'a d'exigence sur votre base de données.
 
-Trois prérequis, à vérifier **avant** de copier quoi que ce soit :
+Deux prérequis, à vérifier **avant** de copier quoi que ce soit :
 
-1. **`createClient()`** — un module `@/lib/supabase/server` exportant une fonction
-   `createClient()` sans argument, qui lit la session du visiteur et expose
-   `.auth.getUser()` et `.from("profiles")`. Le type de retour n'est pas importé :
-   le connecteur ne dépend pas de votre version de `@supabase/supabase-js`. Si le
-   site n'a pas d'authentification serveur, il faut fournir ce module ou réécrire
-   `securite.ts` — c'est la seule adaptation de ce guide.
-2. **`public.profiles`** — une table dont `id` est l'identifiant du compte
-   `auth.users` et qui porte une colonne `role`. Le connecteur y lit
-   `.from("profiles").select("role").eq("id", utilisateur.id).maybeSingle()` : ni
-   une ligne ni un rôle inconnu, et l'accès est refusé.
-3. **Le rôle d'administration** — `ROLES_ADMINISTRATION` dans
-   `_interne/securite.ts` vaut `["admin"]` : seule la valeur `admin` ouvre
-   l'espace d'agence. `401` signifie « session illisible ou absente », `403`
-   « je sais qui vous êtes, et ce n'est pas un administrateur » (dont « la table
-   `profiles` n'existe pas encore », qui tombe aussi en `403`).
+1. **La session du centre** — le module `@/lib/mgs-api/session` (chapitre 4)
+   lit le cookie du visiteur et le fait valider par le centre. Le site ne
+   fournit ni client d'authentification ni table de profils : si le centre est
+   muet ou refuse le cookie, la lecture échoue et les routes répondent `401`.
+2. **Le rôle d'administration** — `lireSessionAdmin()` accorde le rôle `admin`
+   quand l'e-mail de la session figure dans `MGS_SITE_ADMIN_EMAILS`, ou quand
+   le centre déclare le compte administrateur de la plateforme. `401` signifie
+   « session illisible ou absente », `403` « je sais qui vous êtes, et ce n'est
+   pas un administrateur de ce site ».
 
-Le rôle se règle dans la base, pas dans le code. Le dépôt `template-boutique-mgs`
-fournit la migration de référence : `supabase/migrations/202609270001_initial_schema.sql`
-(déclaration de la table et du déclencheur qui crée une ligne par inscription).
-Si votre site a déjà ses propres profils, vérifiez la colonne `role` — `id` doit
-bien être l'`auth.users.id`, sinon la lecture de rôle échoue et l'espace ne
-s'affiche jamais.
+Le rôle se règle dans la configuration du site (`MGS_SITE_ADMIN_EMAILS`), pas
+dans une base de données chez le commerçant.
 
 > **Point de montage.** Ce que le tableau de bord affiche dépend de la garde de
 > rôle de la page où vous montez le connecteur. Le connecteur ne l'impose pas :
@@ -160,6 +152,7 @@ Les chemins du dépôt correspondent **exactement** à leur destination. Copiez 
 ```bash
 # Depuis la racine du dépôt mgs-agency-connector :
 cp -r lib/agency/            <projet-client>/lib/agency/
+cp -r lib/mgs-api/           <projet-client>/lib/mgs-api/
 cp -r components/agency/     <projet-client>/components/agency/
 cp    components/agency.css  <projet-client>/components/agency.css
 cp    app/api/agency/        <projet-client>/app/api/agency/
@@ -173,12 +166,12 @@ restreignent la conversation à la demande de ce site.
 
 Si le projet utilise `src/`, prependez `src/` aux chemins de destination.
 
-> ⚠️ `app/api/agency/_interne/securite.ts` importe `@/lib/supabase/server` et lit la
-> table `profiles` de la boutique. C'est le seul fichier du connecteur qui dépend de
-> votre auth, et les cinq routes du dossier en dépendent toutes. Vérifiez que ces
-> deux éléments existent chez vous — voir [2.1](#21-ce-que-le-site-doit-fournir-à-lauthentification).
-> Si votre boutique utilise un autre système d'authentification, c'est ce fichier
-> qu'il faut réécrire, et lui seul.
+> ⚠️ `app/api/agency/_interne/securite.ts` lit la session du centre via
+> `@/lib/mgs-api/session` (copié ci-dessus). C'est le seul fichier du connecteur
+> qui dépend de votre auth, et les cinq routes du dossier en dépendent toutes.
+> Vérifiez que le module `mgs-api` est bien copié — voir
+> [2.1](#21-ce-que-le-site-doit-fournir-à-lauthentification). Si votre site ne peut
+> pas valider la session du centre, c'est ce fichier qu'il faut réécrire, et lui seul.
 
 ---
 
@@ -340,9 +333,8 @@ MGS_SITE_SLUG=slug-du-site-au-centre-de-controle
 > n'importe quel visiteur pourrait lire les annonces de votre agence, envoyer des
 > demandes en votre nom et siphonner vos leads.
 >
-> Seules `NEXT_PUBLIC_SUPABASE_URL` et `NEXT_PUBLIC_SUPABASE_ANON_KEY` sont
-> censées être publiques (c'est le modèle normal de Supabase, la clé `anon` est
-> protégée par les règles RLS).
+> `NEXT_PUBLIC_MGS_API_URL` est la seule variable publique tolérée : une URL
+> sans secret, en dernier repli seulement.
 
 `MGS_WEBSITE_URL` est optionnelle, mais elle ne sert pas qu'au crédit du pied de
 page : c'est elle qui est comparée à l'origine des appels à
@@ -520,7 +512,7 @@ Les annonces se gèrent dans l'onglet « Annonces » de la plateforme.
 | `429` | Plus de 60 requêtes/minute | Le cache de 60 s limite les appels ; vérifiez `MGS_CACHE_REVALIDATE_S` et la fréquence de rendu de la page de montage |
 | Erreur d'import `@/lib/agency/...` | Le dossier n'a pas été copié au bon endroit | Reprenez le chapitre 4 |
 | Le secret apparaît dans le navigateur | Variable préfixée par `NEXT_PUBLIC_` | **Corrigez immédiatement** et faites tourner le secret |
-| `Cannot find module '@/lib/supabase/server'` | Auth de la boutique différente | Fournissez `@/lib/supabase/server`, ou adaptez `_interne/securite.ts` à votre authentification |
+| `Cannot find module '@/lib/mgs-api/session'` | Le module de session du centre n'a pas été copié (chapitre 4) | Reprenez le chapitre 4, puis vérifiez `MGS_API_URL` |
 
 Si un secret a été exposé publiquement, relancez `create-site-credential.mjs` :
 il révoque l'ancien et en génère un nouveau.

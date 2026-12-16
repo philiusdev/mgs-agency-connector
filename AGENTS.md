@@ -40,8 +40,9 @@ lisibilité prime sur l'astuce. Tout le projet est en français.
 
 ## Ce que le site fournit, ce que le module ne fait pas
 
-- Le site fournit `createClient()` via `@/lib/supabase/server`, la table
-  `public.profiles` et `react`, `next`, `zod` (aucune dépendance dans le
+- Le site fournit la session du centre via `lib/mgs-api/session.ts`
+  (`lireSessionMgs()`, copié avec le connecteur — aucune auth externe chez le
+  site, aucune table) et `react`, `next`, `zod` (aucune dépendance dans le
   `package.json` du connecteur : une bibliothèque ajoutée ici devient une
   dépendance imposée au site qui recoit la copie).
 - Le module lit `process.env` par l'intermédiaire de `lib/agency/client.ts` :
