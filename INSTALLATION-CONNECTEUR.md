@@ -20,7 +20,7 @@ personnaliser ensuite. Les domaines personnalisés se branchent dans Vercel.
 
 Les applications mobiles ne sont pas générées par ce gabarit Next.js.
 L’automatisation nécessite les secrets GitHub et Vercel côté serveur de la
-plateforme MGS. Aucun jeton Supabase Management ni wildcard `*.vercel.app`
+plateforme MGS. Aucun jeton de gestion externe ni wildcard `*.vercel.app`
 n’est nécessaire pour les liens d’authentification ; voir la documentation
 [Créer un projet client automatiquement](https://github.com/philiusdev/plateforme-mindgraphixsolution/blob/master/docs/CREATION-PROJETS-CLIENTS.md).
 
@@ -54,7 +54,9 @@ Le détail et le mode d'emploi sont en [2.1](#21-ce-que-le-site-doit-fournir-à-
 | Onglet « Mon agence » | Coordonnées, annonces, demande d'amélioration, vos offres | l'administrateur du site |
 
 L'espace d'agence n'est pas réservé au « commerçant connecté » mais à un compte
-dont `profiles.role` vaut `admin` : c'est lui qui a une formule, des factures et
+que `lireSessionAdmin()` autorise : e-mail de la session centre présent dans
+`MGS_SITE_ADMIN_EMAILS`, ou compte administrateur de la plateforme déclaré par
+le centre. C'est lui qui a une formule, des factures et
 des demandes. Voir [2.1](#21-ce-que-le-site-doit-fournir-à-lauthentification) et
 [5.4](#54-où-monter-le-bouton--et-la-condition-à-ne-pas-contourner).
 
@@ -68,9 +70,14 @@ pas. Vous ne casserez jamais un site client en installant ce module.
 
 - Le projet du site client (Next.js, avec un dossier `app/`).
 - Node.js 20 ou plus.
-- Un accès à la plateforme MGS (les variables `SUPABASE_SERVICE_ROLE_KEY` et
-  `NEXT_PUBLIC_SUPABASE_URL` du projet plateforme).
-- L'accès administrateur au projet Supabase de la plateforme pour la migration.
+- Un accès administrateur à la console MGS, pour provisionner le site et créer
+  ou renouveler ses identifiants (« Clients & sites ») : aucun script à lancer
+  depuis le dépôt de la plateforme, aucune migration à appliquer à la main pour
+  cette intégration.
+- L'URL de l'API du centre côté serveur du site (`MGS_API_URL`, repli
+  `MGS_API_INTERNAL_URL` puis `NEXT_PUBLIC_MGS_API_URL`, sinon
+  `http://localhost:4000` en développement — `lib/mgs-api/config.ts`), qui
+  sert à valider la session du visiteur par `GET /v1/me`.
 
 Si le site est en **Expo / React Native** (application mobile), lisez le
 [chapitre 7](#7-cas-particulier-application-mobile-expo) : la procédure est différente.
@@ -114,12 +121,7 @@ URL si elle existe, puis sélectionnez éventuellement un forfait compatible.
 Cette action crée un nouvel espace client et un nouvel enregistrement de site ;
 elle ne réutilise jamais le premier site d’un client existant.
 
-```bash
-SUPABASE_SERVICE_ROLE_KEY=… NEXT_PUBLIC_SUPABASE_URL=… \
-  node scripts/create-site-credential.mjs "Nom de la boutique"
-```
-
-Le script affiche **deux lignes, une seule fois** :
+Le provisionnement affiche **deux lignes, une seule fois** :
 
 ```
 MGS_SITE_KEY=mgs_xxxxxxxxxxxx
@@ -136,12 +138,9 @@ Le connecteur seul ne peut ni placer ces variables dans votre projet, ni créer
 son compte administrateur. Ces opérations restent à effectuer dans le projet
 client et son hébergeur.
 
-Pour les opérations CLI historiques, le script
-`plateforme-mindgraphixsolution/scripts/create-site-credential.mjs` peut créer
-un nouvel espace et site, mais refuse un identifiant client déjà existant afin
-de ne jamais rattacher accidentellement une nouvelle installation à un ancien
-site. Le tableau de bord est la voie recommandée : il permet aussi de saisir
-catégorie, URL et forfait compatible.
+La console est la seule voie à utiliser ici : elle permet aussi de saisir
+catégorie, URL et forfait compatible, et de renouveler les clés sans rattacher
+accidentellement une nouvelle installation à un ancien site.
 
 ---
 
@@ -267,7 +266,7 @@ Le montage réel, dans les deux dépôts de référence :
 
 | Dépôt | Page de montage | Fonction appelée | Condition |
 |---|---|---|---|
-| `template-boutique-mgs` | `app/admin/page.tsx` | `chargerEspaceAgenceAdmin()` | profil authentifié **et** `profiles.role` = `admin` |
+| `template-boutique-mgs` | `app/admin/page.tsx` | `chargerEspaceAgenceAdmin()` | session centre valide **et** e-mail dans `MGS_SITE_ADMIN_EMAILS`, ou administrateur de la plateforme |
 | `site-vitrine-mindgraphixsolution` | `app/espace-client/agence/page.tsx` | `loadAgencySpace()` | idem |
 
 La forme côté template (`app/admin/page.tsx`), après les gardes de session et de rôle :
@@ -284,11 +283,14 @@ recopie le connecteur dans son propre site n'a donc **rien à copier** : il écr
 lui-même la porte. Le plus simple est d'appeler `lireSessionAdmin()` puis
 `loadAgencySpace()` dans la page, comme en 5.3.
 
-**La condition à ne pas contourner :** « un profil authentifié » ne suffit pas.
-Ce qui autorise est `profiles.role ∈ ROLES_ADMINISTRATION`, c'est-à-dire `admin`.
-Si votre boutique n'a pas de table `profiles`, ou si la migration n'est pas
-appliquée, `lireSessionAdmin()` renvoie `403 motif "technique"` : l'espace ne
-s'affiche pas, et ce n'est pas une panne de l'agence. Ne remplacez pas cette garde
+**La condition à ne pas contourner :** « un compte connecté au centre » ne suffit pas.
+Ce qui autorise, dans `lireSessionAdmin()` (`securite.ts:83-91`), est l'e-mail de la
+session présent dans `MGS_SITE_ADMIN_EMAILS` ou le statut d'administrateur de la
+plateforme déclaré par `GET /v1/me` ; le rôle accordé vaut alors `admin`
+(`ROLES_ADMINISTRATION`). Si la lecture de la session échoue (centre injoignable,
+`MGS_API_URL` du site absente en production), `lireSessionAdmin()` renvoie
+`401 motif "technique"` : l'espace ne s'affiche pas, et ce n'est pas une panne de
+l'agence. Ne remplacez pas cette garde
 par un simple `if (user)`, et ne chargez pas l'espace dans un composant client ni
 dans une page publique « le temps de voir » — le retrait de l'affichage ne ferme
 rien quand la donnée est déjà partie.
@@ -396,19 +398,22 @@ seul un `bloque: true` explicite ferme le site.
 un APK ou un IPA est lisible par le client. Le secret du connecteur dans une
 application mobile reviendrait à publier la clé de la plateforme.
 
-La solution : faire transiter par une **fonction Supabase Edge** qui garde le secret
+La solution : faire transiter par la **passerelle du site lui-même**
+(`/api/mobile/agency`, fournie par le gabarit `next-generic`), qui garde le secret
 côté serveur.
 
-1. Créez la fonction Edge `mgs-agency` dans le projet Supabase de la plateforme.
-2. Stockez `MGS_PLATFORM_URL`, `MGS_SITE_KEY` et `MGS_SITE_SECRET` dans les
-   **secrets Edge** (Edge Functions → Secrets), jamais dans le code.
-3. Dans la fonction, authentifiez la session utilisateur (`Authorization: Bearer
-   <token Supabase>`), vérifiez que le rôle est `admin`, puis appelez `/api/v1/*`.
-4. Dans l'application Expo, appelez la fonction Edge avec la session — jamais la
-   plateforme directement.
+1. L'application Expo obtient le jeton de session du centre par son
+   authentification habituelle, et appelle
+   `GET <URL du site>/api/mobile/agency` avec `Authorization: Bearer <jeton>`.
+2. La passerelle fait valider ce jeton par le centre (session lue via l'URL du
+   centre du site, `MGS_API_URL` / `MGS_API_INTERNAL_URL`) et ne laisse passer
+   que les e-mails présents dans `MGS_SITE_ADMIN_EMAILS` du site.
+3. La passerelle appelle ensuite `/api/v1/agency` côté serveur, avec
+   `MGS_PLATFORM_URL`, `MGS_SITE_KEY` et `MGS_SITE_SECRET` du site — jamais
+   depuis l'application, jamais dans le code mobile.
 
-Le système B (MGS Account) n'a **pas** ce problème : il utilise Supabase Auth avec la
-clé `anon`, qui est faite pour être publique.
+Le système B (compte MGS) n'a **pas** ce problème : il passe par la session du
+centre, sans secret du site à protéger.
 
 ---
 
@@ -435,8 +440,9 @@ curl -s -o /dev/null -w "%{http_code}\n" \
 # attendu : 200
 ```
 
-Sur le site démarré, connectez-vous au dashboard avec un compte dont
-`profiles.role` vaut `admin` — avec un compte `client`, la page doit refuser
+Sur le site démarré, connectez-vous au dashboard avec un compte du centre dont
+l'e-mail figure dans `MGS_SITE_ADMIN_EMAILS` (ou un administrateur de la
+plateforme) — avec tout autre compte connecté, la page doit refuser
 l'accès, et c'est le résultat attendu :
 
 - [ ] l'onglet **« Mon agence »** est visible ;
@@ -503,19 +509,19 @@ Les annonces se gèrent dans l'onglet « Annonces » de la plateforme.
 | Symptôme | Cause probable | Solution |
 |---|---|---|
 | Onglet « Mon agence » absent | Plateforme injoignable, ou variables manquantes | Vérifiez les logs serveur : `[mgs-agency] Plateforme momentanément indisponible.` |
-| `403` sur `/api/agency/heartbeat`, `/requests`, `/revalidate` | `profiles.role` n'est pas `admin`, ou la table `profiles` n'existe pas | Regardez le motif : `role` → nommez l'administrateur en base ; `technique` → la migration n'est pas appliquée |
+| `403` sur `/api/agency/heartbeat`, `/requests`, `/revalidate` | Session centre valide, mais e-mail hors `MGS_SITE_ADMIN_EMAILS` et compte non administrateur de la plateforme (motif `role`) | Ajoutez l'e-mail dans `MGS_SITE_ADMIN_EMAILS` du site (ou utilisez un compte administrateur de la plateforme) ; un `401 motif "technique"` sur ces routes signifie plutôt une session centre illisible (`MGS_API_URL` du site, centre joignable) |
 | Espace affiché sur une page publique | Montage fait sans la garde de rôle | Reprenez [5.4](#54-où-monter-le-bouton--et-la-condition-à-ne-pas-contourner) |
 | Le crédit s'affiche sans lien | `MGS_WEBSITE_URL` absente ou invalide | Renseignez-la ; seule `http`/`https` est accepté |
 | `403` « Origine non vérifiable » sur `POST /api/agency/revalidate` | `MGS_WEBSITE_URL` absente, ou appel sans en-tête non simple | Renseignez `MGS_WEBSITE_URL`, ou posez `X-MGS-Revalidate` |
-| `401` sur `/api/v1/agency` | Mauvaise clé ou secret révoqué | Relancez `create-site-credential.mjs` et mettez à jour le `.env.local` |
-| `409` sur `/api/v1/agency` | Site non rattaché à une boutique | Le script doit avoir créé la boutique ; vérifiez `sites.tenant_id` |
+| `401` sur `/api/v1/agency` | Clé inconnue ou révoquée côté centre, ou secret qui ne correspond pas au hash stocké | **Renouveler les clés** dans la console MGS (« Clients & sites ») et mettez à jour le `.env.local` ; le secret ne s'affiche qu'une fois |
+| `403` sur `/api/v1/agency` | Site désactivé, espace client suspendu ou abonnement inactif (voir le message) | Régularisez dans la console MGS (« Clients & sites ») : réactivez le site ou l'espace, ou soldez l'abonnement |
 | `429` | Plus de 60 requêtes/minute | Le cache de 60 s limite les appels ; vérifiez `MGS_CACHE_REVALIDATE_S` et la fréquence de rendu de la page de montage |
 | Erreur d'import `@/lib/agency/...` | Le dossier n'a pas été copié au bon endroit | Reprenez le chapitre 4 |
 | Le secret apparaît dans le navigateur | Variable préfixée par `NEXT_PUBLIC_` | **Corrigez immédiatement** et faites tourner le secret |
 | `Cannot find module '@/lib/mgs-api/session'` | Le module de session du centre n'a pas été copié (chapitre 4) | Reprenez le chapitre 4, puis vérifiez `MGS_API_URL` |
 
-Si un secret a été exposé publiquement, relancez `create-site-credential.mjs` :
-il révoque l'ancien et en génère un nouveau.
+Si un secret a été exposé publiquement, utilisez **Renouveler les clés** dans la
+console MGS : l'opération révoque les anciennes clés et en génère de nouvelles.
 
 ---
 
@@ -552,13 +558,16 @@ compte sans droit d'administration. La version actuelle de la route répond `403
 un `200` signale un déploiement antérieur à la garde de rôle. À vérifier sur le
 site concerné — l'état du code déployé n'est pas lisible d'ici.
 
-1. **Vérifiez la base, sans rien casser.** Une table `profiles` sans colonne
-   `role` ne déclenche ni erreur ni fuite : la lecture échoue et l'accès est
-   refusé. Ajoutez la colonne, ou la table si elle n'existe pas
-   (`template-boutique-mgs`, migration `202609270001_initial_schema.sql`).
-2. **Nommez l'administrateur, et lui seul.** Une ligne par compte, `id` =
-   `auth.users.id`, `role` = `admin`. Côté connecteur, `ROLES_ADMINISTRATION` vaut
-   `["admin"]` : un compte sans ligne, ou avec un autre rôle, n'ouvre rien. C'est
+1. **Vérifiez la session du centre, sans rien casser.** Les routes d'agence lisent
+   la session par `GET /v1/me` (`lireSessionMgs()`, URL du centre du site :
+   `MGS_API_URL` / `MGS_API_INTERNAL_URL`). Si le centre est injoignable ou
+   l'URL absente en production, la lecture échoue en `401 motif "technique"` et
+   l'accès est refusé — aucune table à créer chez le commerçant.
+2. **Nommez l'administrateur, et lui seul.** Ajoutez son e-mail du centre dans
+   `MGS_SITE_ADMIN_EMAILS` du site (un compte administrateur de la plateforme
+   est déjà autorisé). Côté connecteur, `ROLES_ADMINISTRATION` vaut
+   `["admin"]` : un compte connecté hors liste, et non administrateur de la
+   plateforme, reçoit `403 motif "role"` et n'ouvre rien. C'est
    la seule étape qui donne accès — faites-la pour un compte de gestion, pas pour
    un compte client.
 3. **Déclarez `MGS_AGENCY_REQUIRER_SESSION=1`.** Absente, `POST
@@ -571,17 +580,18 @@ site concerné — l'état du code déployé n'est pas lisible d'ici.
    n'a pas le droit. Si les deux points coexistent, l'ancien est à supprimer
    immédiatement après.
 5. **Vérifiez les deux côtés de la bascule.** Sur les routes `/api/agency/*`, un
-   compte sans rôle obtient `403` — avant comme après. Sur la page de montage, un
-   compte sans rôle doit obtenir un refus ou une redirection, **jamais** une page
+   compte sans droit obtient `403 motif "role"` — avant comme après. Sur la page de montage, un
+   compte sans droit doit obtenir un refus ou une redirection, **jamais** une page
    qui contiendrait l'espace. Un administrateur qui ne voit rien, lui, signale un
-   `401` ou un `403 motif "technique"` : `createClient()` ou la lecture de
-   `profiles`, pas le rôle.
+   `401 motif "technique"` : la session du centre est illisible
+   (`MGS_API_URL` du site, centre joignable), pas le rôle.
 6. **Pointez la purge sur la bonne page.** `POST /api/agency/revalidate` reçoit
    les chemins du **site** à revalider. Un chemin qui n'embarque plus l'espace
    coûte un rendu pour rien.
-7. **Notez que les données n'ont pas bougé.** Elles restent chez la plateforme,
-   lues par `MGS_SITE_KEY` : `public.profiles` ne décide que de **qui voit**, jamais
-   de ce qui est stocké. Aucun export, aucune re-saisie, aucun secret à changer.
+7. **Notez que les données n'ont pas bougé.** Elles restent au centre, lues par
+   `MGS_SITE_KEY` : `MGS_SITE_ADMIN_EMAILS` (et le statut d'administrateur de la
+   plateforme) ne décident que de **qui voit**, jamais de ce qui est stocké.
+   Aucun export, aucune re-saisie, aucun secret à changer.
 
 Vérification finale, sur le site déployé :
 

@@ -20,15 +20,17 @@
  *   4. Sur demande (`--en-ligne`), il appelle la plateforme en lecture
  *      seule (GET) avec les bons en-têtes, ettraduit chaque statut HTTP
  *      en cause et en correction.
- *   5. Il vérifie que le dépôt plateforme a bien les prérequis
- *      (variables serveur, migration 202609290017).
+ *   5. Il vérifie que le dépôt plateforme voisin a bien la variable
+ *      du relais vers le centre (MGS_API_URL), quand son .env.local
+ *      est lisible, et il signale par où vérifier le reste.
  *
  * ------------------------------------------------------------------
  * CE QUE CE SCRIPT NE FAIT PAS
  * ------------------------------------------------------------------
  *   - Il n'écrit rien. Aucune donnée n'est envoyée, enregistrée ni modifiée.
- *   - Il ne lance pas `create-site-credential.mjs`.
- *   - Il ne se connecte jamais directement à Supabase.
+ *   - Il ne crée ni ne renouvelle d'identifiant de site (console MGS).
+ *   - Il ne se connecte à aucune base de données : les contrôles
+ *     qui demandent la base restent manuels (section 6).
  *   - Il n'affiche aucun secret, ni en clair, ni tronqué.
  *   - Il n'envoie aucune requête non-lecture (ni POST, ni PUT, ni DELETE).
  *
@@ -52,7 +54,7 @@
  *   --aide                  cette aide
  */
 
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve, dirname, join, basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -145,7 +147,7 @@ const RACINE = args.site ? resolve(process.cwd(), args.site) : RACINE_CONNECTEUR
 titre(0, "Dépôt analysé");
 
 const estPlateforme =
-  existsSync(join(RACINE, "lib", "site-auth.ts")) &&
+  existsSync(join(RACINE, "lib", "mgs-api", "site-proxy.ts")) &&
   existsSync(join(RACINE, "app", "api", "v1", "agency", "route.ts"));
 
 const estSite =
@@ -166,7 +168,7 @@ const appelleLaPlateformeSansConnecteur =
 
 if (!estPlateforme && !estSite && !appelleLaPlateformeSansConnecteur && !args.url) {
   console.log(`  ${C.rouge("Ce dossier n'est ni la plateforme ni un site client.")}`);
-  console.log(`  Attendu : un dépôt contenant lib/agency/ (site) ou lib/site-auth.ts (plateforme).`);
+  console.log(`  Attendu : un dépôt contenant lib/agency/ (site) ou lib/mgs-api/site-proxy.ts (plateforme).`);
   console.log(`  Reçu    : ${RACINE}`);
   console.log(`\n  Essayez : node scripts/verifier-connexion.mjs --site ../../template-boutique-mgs`);
   process.exit(1);
@@ -309,6 +311,24 @@ if (!args.url) {
   } else if (!estPlateforme) {
     info("Aucun filet de repli MGS_AGENCY_*. Sans plateforme, l'onglet « Mon agence » n'existera pas.");
   }
+
+  // Session du centre : app/api/agency/_interne/securite.ts lit la session
+  // via lireSessionMgs() (GET /v1/me, cookie relayé au centre). L'URL du
+  // centre vient de lib/mgs-api/config.ts, avec un repli localhost:4000
+  // pensé pour le développement — pas pour la production.
+  if (!estPlateforme && !appelleLaPlateformeSansConnecteur) {
+    const urlCentre = presence("MGS_API_INTERNAL_URL") || presence("MGS_API_URL") || presence("NEXT_PUBLIC_MGS_API_URL");
+    if (urlCentre) {
+      ok("URL du centre présente pour la session", "GET /v1/me (lireSessionMgs)");
+    } else {
+      info("Aucune URL du centre (MGS_API_INTERNAL_URL, MGS_API_URL ou NEXT_PUBLIC_MGS_API_URL) : repli sur http://localhost:4000. En production, renseignez MGS_API_URL — sinon les routes d'agence répondent 401 technique.");
+    }
+    if (presence("MGS_SITE_ADMIN_EMAILS")) {
+      ok("MGS_SITE_ADMIN_EMAILS présente", "les e-mails listés obtiennent le rôle admin sur ce site");
+    } else {
+      info("MGS_SITE_ADMIN_EMAILS absente : seuls les administrateurs de la plateforme, déclarés par GET /v1/me, ouvriront l'espace. Les autres comptes reçoivent 403 motif « role ».");
+    }
+  }
 }
 
 /* ================================================================== *
@@ -416,7 +436,7 @@ if (!URL_TESTEE) {
 titre(3, "Conformité au contrat réel de l'API");
 
 info("L'API renvoie : { agence: { identite, bouton_flottant }, prestations, offres, abonnement, demandes }");
-info("Voir plateforme-mindgraphixsolution/app/api/v1/agency/route.ts:89-111.");
+info("La plateforme relaie la réponse du centre telle quelle (lib/mgs-api/site-proxy.ts).");
 
 const fichierSpace = join(RACINE, "lib", "agency", "space.ts");
 
@@ -424,7 +444,9 @@ if (estPlateforme) {
   const route = join(RACINE, "app", "api", "v1", "agency", "route.ts");
   if (existsSync(route)) {
     const source = readFileSync(route, "utf8");
-    if (/agence:\s*\{/.test(source) && /identite/.test(source)) {
+    if (/proxySite/.test(source)) {
+      info("La plateforme relaie /api/v1/agency au centre sans reformer la réponse : la forme `agence.identite` se vérifie sur la réponse réelle (--en-ligne, section 5).");
+    } else if (/agence:\s*\{/.test(source) && /identite/.test(source)) {
       ok("La plateforme renvoie bien la forme imbriquée `agence.identite`");
     } else {
       pb("La forme de réponse de la plateforme a changé", join(route));
@@ -488,7 +510,12 @@ function trouverPlateforme() {
     join(dirname(RACINE), "plateforme-mindgraphixsolution"),
     join(RACINE_CONNECTEUR, "..", "plateforme-mindgraphixsolution"),
   ];
-  for (const p of pistes) if (existsSync(join(p, "lib", "site-auth.ts"))) return resolve(p);
+  for (const p of pistes) {
+    if (
+      existsSync(join(p, "lib", "mgs-api", "site-proxy.ts")) &&
+      existsSync(join(p, "app", "api", "v1", "agency", "route.ts"))
+    ) return resolve(p);
+  }
   return null;
 }
 
@@ -499,71 +526,30 @@ if (!RACINE_PLATEFORME) {
 } else {
   info(`Plateforme : ${RACINE_PLATEFORME}`);
 
-  // 4a. La plateforme a-t-elle sa clé de service ?
+  // 4a. Le relais de la plateforme a-t-il l'URL du centre ?
+  // La plateforme relaie /api/v1/* au centre (lib/mgs-api/site-proxy.ts) ;
+  // l'URL relais est MGS_API_URL (lib/mgs-api/server.ts), avec un défaut :
+  // centre de production en production, localhost:4000 en développement.
+  // Absente, ce n'est donc pas un échec en soi — seulement un écart à
+  // connaître quand le centre ne répond pas.
   const envPlateforme = join(RACINE_PLATEFORME, ".env.local");
   if (existsSync(envPlateforme)) {
     let envPlat = {};
     try {
       envPlat = lireEnv(envPlateforme);
     } catch {}
-    for (const nom of ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]) {
-      const v = envPlat[nom];
-      if (typeof v === "string" && v.trim() !== "") {
-        ok(`${nom} présente côté plateforme`);
-      } else {
-        pb(
-          `${nom} absente du .env.local de la plateforme`,
-          "lib/supabase-admin.ts:2 lève alors « Configuration Supabase manquante »",
-          `Ajoutez ${nom}=… dans ${envPlateforme}. Sans elle, TOUTES les routes /api/v1/* renvoient 500 — donc le site affiche « Plateforme momentanément indisponible ».`,
-        );
-      }
+    const urlCentre = typeof envPlat.MGS_API_URL === "string" ? envPlat.MGS_API_URL.trim() : "";
+    if (urlCentre) {
+      ok("MGS_API_URL présente côté plateforme", "le relais /api/v1/* pointe vers le centre");
+    } else {
+      info("MGS_API_URL absente du .env.local de la plateforme : le relais retombe sur son défaut (centre de production en production, localhost:4000 en développement — lib/mgs-api/server.ts). Ce n'est pas un échec en soi.");
     }
   } else {
-    info("Pas de .env.local dans la plateforme (normal si elle tourne sur Vercel : variables dans le tableau de bord du projet).");
+    info("Pas de .env.local dans la plateforme (normal si elle tourne sur Vercel : variables dans le tableau de bord du projet, MGS_API_URL comprise).");
   }
 
-  // 4b. Migration 202609290017
-  const migrations = join(RACINE_PLATEFORME, "supabase", "migrations");
-  const MIGRATION_CLE = "202609290017";
-  if (existsSync(migrations)) {
-    const fichiers = existsSync(migrations) ? readdirSync(migrations) : [];
-    const a017 = fichiers.some((f) => f.startsWith(MIGRATION_CLE));
-    if (a017) ok(`Migration ${MIGRATION_CLE} présente dans le dépôt`, " encore faut-il l'appliquer à la base");
-    else pb(`Migration ${MIGRATION_CLE} absente du dépôt`, migrations);
-
-    const versions = fichiers
-      .filter((f) => /^\d{12}_.*\.sql$/.test(f))
-      .map((f) => f.slice(0, 12))
-      .sort();
-    if (versions.length) info(`Migrations du dépôt : ${versions[0]} → ${versions[versions.length - 1]} (${versions.length})`);
-  }
-
-  // 4c. La sonde /api/health annonce-t-elle la bonne version ?
-  const routeHealth = join(RACINE_PLATEFORME, "app", "api", "health", "route.ts");
-  if (existsSync(routeHealth)) {
-    const source = readFileSync(routeHealth, "utf8");
-    const m = source.match(/DERNIERE_MIGRATION_ATTENDUE\s*=\s*["'](\d+)["']/);
-    if (m) {
-      if (m[1] < MIGRATION_CLE) {
-        pb(
-          `La sonde /api/health n'attend que la migration ${m[1]}`,
-          `elle ne signalera donc PAS l'absence de ${MIGRATION_CLE}`,
-          "La page de santé peut dire « migrations OK » alors que /api/admin/agency/config renvoie 503. Voyez l'agent qui détient la plateforme.",
-        );
-      } else {
-        ok(`La sonde attend la migration ${m[1]}`, "elle détectera une base en retard");
-      }
-    }
-  }
-
-  // 4d. Le script de création de clé existe-t-il ?
-  const script = join(RACINE_PLATEFORME, "scripts", "create-site-credential.mjs");
-  if (existsSync(script)) {
-    ok("scripts/create-site-credential.mjs présent",
-      "NE L'EXÉCUTEZ PAS depuis ce script — il crée et révoque des identifiants en base");
-  } else {
-    info("Pas de script de création de clé dans ce dépôt.");
-  }
+  info("État du centre et de sa base : GET /api/health de la plateforme (vérifications « api mgs » et « base de données »).");
+  info("Identifiants de site : création et renouvellement dans la console MGS (« Clients & sites ») ; ce script ne les crée pas et ne les renouvelle pas.");
 }
 
 /* ================================================================== *
@@ -628,19 +614,19 @@ if (!args["en-ligne"]) {
       case 400: return { bon: false, texte: "connexion sécurisée requise",
         action: "L'URL appelée n'est pas en HTTPS (ou n'est pas « localhost »). La plateforme refuse en HTTP. " };
       case 401: return { bon: false, texte: message || "clé inconnue, révoquée ou secret incorrect",
-        action: "Soit MGS_SITE_KEY n'existe pas dans site_credentials, soit revoked_at est renseigné, soit MGS_SITE_SECRET ne correspond pas au SHA-256 stocké. Attention aux espaces et guillemets en fin de ligne." };
+        action: "Soit MGS_SITE_KEY n'existe pas côté centre (site_credentials), soit revoked_at est renseigné, soit MGS_SITE_SECRET ne correspond pas au hash stocké. Attention aux espaces et guillemets en fin de ligne. Renouvellement : console MGS, « Clients & sites »." };
       case 403: return { bon: false, texte: message || "interdit",
-        action: "La clé existe mais l'accès est refusé. Vérifiez la politique d'accès de la plateforme." };
+        action: "La clé est reconnue mais l'accès est refusé : site désactivé, espace client suspendu ou abonnement inactif, selon le message renvoyé. Vérifiez dans la console MGS (« Clients & sites »)." };
       case 404: return { bon: false, texte: message || "route absente",
         action: "MGS_PLATFORM_URL ne pointe pas vers la plateforme MindGraphixSolution." };
-      case 409: return { bon: false, texte: message || "Boutique non rattachée au backend commun",
-        action: "sites.tenant_id est NULL pour ce site. Lancez scripts/create-site-credential.mjs côté plateforme : il crée tenants + sites et rattache." };
+      case 409: return { bon: false, texte: message || "conflit",
+        action: "Le centre ne produit plus de 409 pour un site non rattaché : son authentification de site répond 401 (clé/secret) ou 403 (site/tenant/abonnement). Lisez le corps de la réponse et la section 6." };
       case 429: return { bon: false, texte: message || "Limite de requêtes atteinte (60/min/site)",
         action: "Attendez une minute. loadAgencySpace() fait 3 GET en parallèle par chargement : au-delà de ~20 rendus/minute vous êtes plafonné. Augmentez MGS_CACHE_REVALIDATE_S." };
       case 500: return { bon: false, texte: message || "erreur serveur",
-        action: "Regardez les logs Vercel de la plateforme. Cause fréquente : NEXT_PUBLIC_SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY absente (lib/supabase-admin.ts:2 lève alors)." };
+        action: "Regardez les journaux de la plateforme et ceux du centre : un 500 subi au centre est relayé tel quel. Vérifiez aussi la sonde GET /api/health de la plateforme (« api mgs », « base de données »)." };
       case 503: return { bon: false, texte: message || "service momentanément indisponible",
-        action: "Soit la base n'est pas à jour (migration 202609290017), soit une table/colonne manque (codes PostgREST 42P01/42703/PGRST204), soit le rate-limit n'a pas pu être vérifié." };
+        action: "Le relais de la plateforme renvoie 503 quand le centre est injoignable, et le centre répond 503 quand sa base ne répond pas. Vérifiez GET /api/health de la plateforme, puis l'état du centre." };
       default:
         return { bon: false, texte: message || `statut inattendu ${statut}` };
     }
@@ -725,30 +711,34 @@ if (!args["en-ligne"]) {
 
 titre(6, "Contrôles qui demandent un accès à la base (non faits ici)");
 
-info("Ce script ne se connecte jamais à Supabase. Voici les trois requêtes à jouer");
-info("dans le SQL Editor de Supabase, en LECTURE seule, si un test HTTP est insuffisant :");
+info("Ce script ne se connecte à aucune base de données. D'abord, la console MGS");
+info("(« Clients & sites ») : existence du site, état et renouvellement des clés.");
+info("Si un test HTTP reste insuffisant, ces requêtes se jouent en LECTURE seule,");
+info("en psql sur la base du centre (URL PostgreSQL du serveur central), par l'exploitant :");
 console.log(C.gris(`
   -- 1. La clé existe-t-elle, et n'est-elle pas révoquée ?
   select key_id, revoked_at, created_at
-    from public.site_credentials
-   where key_id = 'MGS_SITE_KEY_QUE_VOUS_AVEZ_COPEIE';
+    from site_credentials
+   where key_id = 'MGS_SITE_KEY_QUE_VOUS_AVEZ_COPIEE';
 
-  -- 2. Le site est-il rattaché au backend commun ?
-  select s.id, s.name, s.tenant_id, s.last_seen_at
-    from public.sites s
-   where s.key_id = 'MGS_SITE_KEY_QUE_VOUS_AVEZ_COPEIE';
-  -- tenant_id IS NULL  =>  la plateforme répond 409
+  -- 2. Quel site porte cette clé, et en quel état est-il ?
+  select s.id, s.nom, s.slug, s.statut, s.archived_at, s.tenant_id, s.probed_at
+    from sites s
+    join site_credentials c on c.site_id = s.id
+   where c.key_id = 'MGS_SITE_KEY_QUE_VOUS_AVEZ_COPIEE';
+  -- statut <> 'actif' ou archived_at renseigne  =>  403 « Site désactivé »
 
-  -- 3. La migration 202609290017 est-elle appliquée ?
-  select * from public.derniere_migration();
-
-  -- 4. Combien de requêtes ce site a-t-il consomme récemment ?
+  -- 3. Combien de requêtes ce site a-t-il faites récemment ?
   select endpoint, status, created_at
-    from public.api_request_log
+    from api_request_log
+   where site_id = (select site_id from site_credentials
+                     where key_id = 'MGS_SITE_KEY_QUE_VOUS_AVEZ_COPIEE')
    order by created_at desc
    limit 20;
 `));
-info("Lecture seule : aucune de ces requêtes ne modifie quoi que ce soit.");
+info("Lecture seule : aucune de ces requêtes ne modifie quoi que ce soit. Pour l'état");
+info("de la base du centre, la sonde de la plateforme suffit : GET /api/health");
+info("(vérification « base de données »).");
 
 /* ================================================================== *
  * Verdict

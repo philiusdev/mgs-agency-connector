@@ -10,8 +10,8 @@ transmet pas les pages consultées, les clics ni le contenu des échanges. Les
 commandes ou autres actions métier doivent être enregistrées par le projet qui
 les implémente, après réussite de leur écriture.
 
-Il ne dit **rien** du MGS Account (Système B), qui est un système totalement
-séparé : identité des clients finaux, authentification Supabase, espace personnel.
+Il ne dit **rien** du compte MGS (Système B), qui est un système totalement
+séparé : identité des clients finaux, authentification au centre, espace personnel.
 Les deux ne doivent jamais être mélangés.
 
 👉 **[INSTALLATION-CONNECTEUR.md](./INSTALLATION-CONNECTEUR.md)** — le guide
@@ -50,8 +50,12 @@ clé deviendrait publique et lisible par tous les visiteurs. Seul le hash SHA-25
 secret est stocké côté plateforme.
 
 Les projets Expo/React Native ne peuvent pas garder le secret dans l'application
-mobile. Ils doivent appeler la fonction Supabase Edge `mgs-agency` avec la session
-utilisateur ; cette fonction garde les secrets dans les secrets Edge.
+mobile. Dans un site issu du gabarit `next-generic`, l'application appelle la
+passerelle du site `/api/mobile/agency` avec le jeton de session du centre en
+`Bearer` : la passerelle le fait valider par le centre, ne laisse passer que
+les administrateurs configurés du site (`MGS_SITE_ADMIN_EMAILS`), puis appelle
+la plateforme côté serveur avec la clé et le secret du site. Aucun secret ne
+quitte le serveur du site — ni vers l'application, ni vers le navigateur.
 
 Si la plateforme ne répond pas, le site continue de fonctionner normalement :
 `callAgency` renvoie `null`, l'onglet « Mon agence » ne s'affiche pas.
@@ -82,13 +86,15 @@ figurent dans [`.env.example`](./.env.example).
 **Le script vérifie :** la présence de `MGS_PLATFORM_URL`, `MGS_SITE_KEY`,
 `MGS_SITE_SECRET` et du filet `MGS_AGENCY_*`, sans jamais afficher de valeur ;
 le rejeu hors réseau du garde d'origine de `lib/agency/client.ts:303-310` ; la
-conformité de `lib/agency/space.ts` au contrat réel (`agence.identite`) ; les
-variables serveur et la migration attendue côté plateforme ; et, en `--en-ligne`,
-la réponse réelle avec la traduction de chaque statut HTTP. Code de retour `0`
-si rien n'est détecté, `1` sinon.
+conformité de `lib/agency/space.ts` au contrat réel (`agence.identite`) ; la
+variable du relais côté plateforme (`MGS_API_URL`, quand son `.env.local` est
+lisible) ; et, en `--en-ligne`, la réponse réelle avec la traduction de chaque
+statut HTTP. Code de retour `0` si rien n'est détecté, `1` sinon.
 
-**Le script ne fait pas :** il n'écrit rien, ne se connecte jamais à Supabase,
-n'affiche aucun secret, ne lance pas `create-site-credential.mjs`, et ne teste
+**Le script ne fait pas :** il n'écrit rien, ne se connecte à aucune base de
+données (les contrôles de base sont manuels : console MGS d'abord, puis psql
+en lecture seule sur la base du centre), n'affiche aucun secret, ne crée ni ne
+renouvelle d'identifiant de site, et ne teste
 pas les routes `/api/agency/*` du site. La session, le rôle du compte et le
 contrôle d'origine restent à vérifier dans les journaux `[mgs-agency]` — c'est
 ce que fait la section 5 du diagnostic.
