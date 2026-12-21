@@ -43,6 +43,38 @@ pas-à-pas pour installer le connecteur sur un nouveau site client.
 | `scripts/verifier-connexion.mjs` | Diagnostic de la chaîne site ↔ plateforme, hors ligne et en ligne (lecture seule) |
 | `docs/DIAGNOSTIC-CONNEXION.md` | Symptômes, causes et remédiations de la connexion |
 
+## CMS privé des sites clients
+
+Le CMS se gère depuis **Clients & sites → fiche du site → CMS** dans le centre
+de contrôle privé MGS. Ce n’est pas un WordPress public : les brouillons,
+l’aperçu, l’historique et la publication sont réservés aux administrateurs.
+Le site public ne reçoit que le contenu publié.
+
+Le modèle déclaré du site et le forfait actif du tenant déterminent ensemble les
+modules disponibles. En cas de modèle inconnu, de forfait absent ou de données
+historiques ambiguës, le CMS demande une vérification et ne rattache aucune
+donnée automatiquement. Les catalogues et commandes restent dans les API MGS
+existantes, isolés par `MGS_SITE_ID`.
+
+Le gabarit `templates/next-generic` fournit les routes serveur de lecture du
+contenu publié et d’administration. Les variables `MGS_SITE_ID`,
+`MGS_SITE_KEY`, `MGS_SITE_SECRET` et `MGS_API_URL` restent côté serveur ;
+aucune clé ne doit être copiée dans un composant client ou préfixée par
+`NEXT_PUBLIC_`. Les projets existants utilisent leur adaptateur déclaré et
+conservent leurs données métier dans MGS VPS.
+
+Après provisionnement, vérifiez l’intégration sans afficher les valeurs des
+secrets :
+
+```bash
+node --test tests/site-starters.test.mjs
+```
+
+Dans le projet client, exécutez aussi ses tests et son build habituels. En cas
+de repli hors ligne du contenu, vérifiez l’état du site dans la fiche du centre
+et les journaux côté serveur ; ne placez jamais les identifiants dans le
+navigateur pour dépanner.
+
 ## Règle de sécurité
 
 Ne jamais préfixer `MGS_SITE_KEY` ou `MGS_SITE_SECRET` par `NEXT_PUBLIC_` : la

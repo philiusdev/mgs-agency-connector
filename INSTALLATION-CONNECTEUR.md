@@ -142,6 +142,47 @@ La console est la seule voie à utiliser ici : elle permet aussi de saisir
 catégorie, URL et forfait compatible, et de renouveler les clés sans rattacher
 accidentellement une nouvelle installation à un ancien site.
 
+### 3.1 Activer le CMS privé du site
+
+Le CMS se trouve dans **Clients & sites → fiche du site → CMS** au centre de
+contrôle MGS. Il n’existe pas de page d’administration publique ni de compte
+WordPress : seuls les administrateurs autorisés du centre peuvent modifier,
+prévisualiser et publier le contenu.
+
+Lors du provisionnement, vérifiez que le **modèle** et le **forfait du tenant**
+correspondent au site. Les modules viennent de l’intersection entre le modèle
+et les droits configurés dans le forfait. Un modèle inconnu ou un forfait
+absent/inactif bloque les modifications ; les données historiques ambiguës
+restent non rattachées jusqu’à leur classification explicite. Aucune donnée
+existante n’est supprimée ou publiée implicitement.
+
+Pour le gabarit Next.js `templates/next-generic`, configurez sur le serveur du
+site :
+
+```dotenv
+MGS_API_URL=https://<api-du-centre>
+MGS_SITE_ID=<identifiant-du-site>
+MGS_SITE_KEY=<cle-du-site>
+MGS_SITE_SECRET=<secret-du-site>
+```
+
+Le connecteur lit le contenu publié par `/api/site-content` et protège les
+opérations CMS derrière la session administrateur du site. Les routes renvoient
+des réponses `private, no-store`; les identifiants sont joints côté serveur et
+ne sont jamais acceptés depuis le navigateur. Ne préfixez jamais une de ces
+variables d’identification par `NEXT_PUBLIC_`.
+
+Pour Royal Shop, FasoMode et les autres sites déjà intégrés, utilisez
+l’adaptateur du projet : il transmet le `MGS_SITE_ID` configuré côté serveur
+aux API catalogue, commandes ou réglages déjà utilisées. Ne recopiez pas ces
+données dans un second stockage.
+
+Pour vérifier l’intégration du modèle générique depuis la racine du dépôt du
+connecteur, lancez `node --test tests/site-starters.test.mjs`. Depuis le
+projet client, lancez ensuite ses tests et son build habituels. La réponse
+publique de `/api/site-content` ne doit contenir que le snapshot publié et ne
+doit jamais contenir une clé ou un secret MGS.
+
 ---
 
 ## 4. Copier les fichiers
