@@ -14,6 +14,19 @@ test("les quatre types connus ont un modèle distinct et explicite", () => {
   assert.ok(modeles.every((modele) => modele.elements.length === 3));
 });
 
+test("les modèles déclarent uniquement les modules CMS pris en charge", () => {
+  const modulesParModele = {
+    boutique: ["pages", "seo", "medias", "catalogue", "commandes", "reglages_boutique"],
+    vitrine: ["pages", "seo", "medias"],
+    custom: [],
+    application: ["pages", "seo", "medias", "reglages_application"],
+  };
+
+  for (const [type, modules] of Object.entries(modulesParModele)) {
+    assert.deepEqual(chargerModeleSite(type).modules, modules);
+  }
+});
+
 test("le modèle boutique ne présente pas le panier ou le paiement comme déjà actifs", () => {
   const modele = chargerModeleSite("boutique");
 
@@ -92,9 +105,13 @@ test("le modèle générique embarque toujours les routes et composants du conne
     "../templates/next-generic/app/api/health/route.ts",
     "../templates/next-generic/app/api/agency/heartbeat/route.ts",
     "../templates/next-generic/app/api/agency/request/route.ts",
+    "../templates/next-generic/app/api/site-content/route.ts",
+    "../templates/next-generic/app/api/admin/site-content/route.ts",
+    "../templates/next-generic/app/api/revalidate/route.ts",
     "../templates/next-generic/app/admin/page.tsx",
     "../templates/next-generic/components/agency/AgencyPanel.tsx",
     "../templates/next-generic/lib/agency/client.ts",
+    "../templates/next-generic/lib/mgs-api/site-content.ts",
     "../templates/next-generic/lib/webhooks/signing.ts",
   ];
 
@@ -102,6 +119,43 @@ test("le modèle générique embarque toujours les routes et composants du conne
     const contenu = await readFile(new URL(chemin, import.meta.url), "utf8");
     assert.ok(contenu.length > 0, `${chemin} doit être présent dans le modèle`);
   }
+});
+
+test("la lecture CMS publique ne retourne que la publication et garde les identifiants côté serveur", async () => {
+  const [service, publique, admin, revalidation] = await Promise.all([
+    readFile(new URL("../templates/next-generic/lib/mgs-api/site-content.ts", import.meta.url), "utf8"),
+    readFile(new URL("../templates/next-generic/app/api/site-content/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../templates/next-generic/app/api/admin/site-content/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../templates/next-generic/app/api/revalidate/route.ts", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(service, /import ["']server-only["']/);
+  assert.match(service, /MGS_SITE_KEY/);
+  assert.match(service, /MGS_SITE_SECRET/);
+  assert.match(service, /X-Site-Key/);
+  assert.match(service, /Authorization/);
+  assert.match(service, /\/v1\/site-content-client/);
+  assert.match(publique, /["']Cache-Control["']:\s*["']private,\s*no-store["']/i);
+  assert.match(service, /content:\s*payload\.content/);
+  assert.match(service, /schema_version:\s*payload\.schema_version/);
+  assert.match(service, /revision:\s*payload\.revision/);
+  assert.match(service, /published_at:\s*payload\.published_at/);
+  assert.match(publique, /resultat\.data/);
+  assert.doesNotMatch(publique, /MGS_SITE_(?:KEY|SECRET)/);
+  assert.match(admin, /lireSessionAdmin/);
+  assert.match(admin, /PATCH/);
+  assert.match(admin, /POST/);
+  assert.match(admin, /x-admin-security-phrase/);
+  assert.match(admin, /\/v1\/admin\/sites/);
+  assert.doesNotMatch(admin, /MGS_SITE_(?:KEY|SECRET)/);
+  assert.match(revalidation, /request\.json/);
+  assert.match(revalidation, /new URL\(request\.url\)\.search/);
+  assert.match(revalidation, /Object\.keys\(corps\)\.length\s*!==\s*1/);
+  assert.match(revalidation, /path\s*!==?\s*["']\/["']/);
+  assert.match(revalidation, /revalidatePath\(["']\/["']\)/);
+  assert.match(revalidation, /INVALIDATION_CACHE_ECHOUEE/);
+  assert.match(revalidation, /Cache-Control["']:\s*["']private,\s*no-store["']/i);
+  assert.doesNotMatch(revalidation, /MGS_SITE_(?:KEY|SECRET)/);
 });
 
 test("la sonde universelle est incluse dans le modèle généré", async () => {

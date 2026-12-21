@@ -1,4 +1,12 @@
 export type TypeSiteModele = "boutique" | "vitrine" | "custom" | "application";
+export type ModuleCmsModele =
+  | "pages"
+  | "seo"
+  | "medias"
+  | "catalogue"
+  | "commandes"
+  | "reglages_boutique"
+  | "reglages_application";
 
 type ElementModele = {
   titre: string;
@@ -7,6 +15,7 @@ type ElementModele = {
 
 type ModeleSite = {
   theme: TypeSiteModele;
+  modules: readonly ModuleCmsModele[];
   palette: { fond: string; accent: string; texte: string };
   libelle: string;
   accroche: string;
@@ -21,6 +30,7 @@ type ModeleSite = {
 const MODELES_SITE: Record<TypeSiteModele, ModeleSite> = {
   boutique: {
     theme: "boutique",
+    modules: ["pages", "seo", "medias", "catalogue", "commandes", "reglages_boutique"],
     palette: { fond: "#f5ece4", accent: "#94583b", texte: "#633b2a" },
     libelle: "Boutique e-commerce",
     accroche: "Boutique en ligne · modèle de départ",
@@ -39,6 +49,7 @@ const MODELES_SITE: Record<TypeSiteModele, ModeleSite> = {
   },
   vitrine: {
     theme: "vitrine",
+    modules: ["pages", "seo", "medias"],
     palette: { fond: "#eff2eb", accent: "#356b55", texte: "#244b3b" },
     libelle: "Site vitrine",
     accroche: "Site vitrine · modèle de départ",
@@ -57,6 +68,7 @@ const MODELES_SITE: Record<TypeSiteModele, ModeleSite> = {
   },
   custom: {
     theme: "custom",
+    modules: [],
     palette: { fond: "#eaf0f3", accent: "#42637a", texte: "#2b4659" },
     libelle: "Plateforme personnalisée",
     accroche: "Plateforme personnalisée · point de départ",
@@ -75,6 +87,7 @@ const MODELES_SITE: Record<TypeSiteModele, ModeleSite> = {
   },
   application: {
     theme: "application",
+    modules: ["pages", "seo", "medias", "reglages_application"],
     palette: { fond: "#efedf6", accent: "#60558a", texte: "#443b68" },
     libelle: "Application mobile",
     accroche: "Application Android Expo · modèle de départ",
