@@ -86,7 +86,7 @@ test("la connexion et l'administration partagent le thème du type sans exposer 
   assert.match(connexion, /<main className="site-auth-main">/);
   assert.match(connexion, /role="status"/);
   assert.match(connexion, /role="alert"/);
-  assert.match(connexion, /href="\/connexion"/) === undefined;
+  assert.doesNotMatch(connexion, /href="\/connexion"/);
   assert.match(admin, /lireSessionAdmin/);
   assert.match(admin, /loadAgencySpace/);
   assert.match(admin, /<AgencyPanel/);

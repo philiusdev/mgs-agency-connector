@@ -32,7 +32,6 @@ export default async function ConnexionPage({
           <span className="site-brand-name">{nomSite}</span>
         </Link>
         <Link className="site-auth-home" href="/">Retour au site <span aria-hidden="true">↗</span></Link>
-        <Link className="site-auth-home" href="/connexion">Connexion</Link>
       </header>
 
       <main className="site-auth-main">
