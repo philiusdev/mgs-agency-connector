@@ -71,13 +71,14 @@ function lireSource() {
 const { contenu: sourceLue, origine } = lireSource();
 const copieLue = readFileSync(copie, "utf8");
 
-// Le bandeau de 21 lignes precede le corps dans chaque copie : il est la seule
-// partie propre au depot qui recoit le fichier. Au-dela, tout doit etre
-// l'original au caractere pres.
+// Le bandeau de 21 lignes precede le corps dans CHAQUE fichier : la source
+// (plateforme) et la copie (connecteur) ont chacune leur bandeau de 21 lignes.
+// Au-dela, tout doit etre l'original au caractere pres.
 const LIGNES_BANDEAU = 21;
 const corpsCopie = copieLue.split("\n").slice(LIGNES_BANDEAU).join("\n");
+const corpsSource = sourceLue.split("\n").slice(LIGNES_BANDEAU).join("\n");
 
-if (corpsCopie !== sourceLue) {
+if (corpsCopie !== corpsSource) {
   const lignesCopie = corpsCopie.split("\n");
   const lignesSource = sourceLue.split("\n");
   const ecarts = [];

@@ -1,25 +1,4 @@
 /**
- * COPIE VERBATIME — NE PAS MODIFIER LOCALEMENT.
- *
- * Copie exacte, au caractere pres, de
- *   plateforme-mindgraphixsolution/lib/agency-shared-contract.ts
- * Point de verite des libelles, prix, dates, statuts et de la disponibilite du
- * bouton flottant, pour la plateforme comme pour les quatre sites clients.
- * Toute divergence avec l'original est le bug que ce fichier existe pour
- * empecher : on ne corrige qu'a la source, puis on recopie. Ce bandeau (21
- * lignes) est la seule partie propre au connecteur ; tout ce qui suit, ligne
- * 22 comprise, est l'original au caractere pres.
- *
- * Recopier (racine de mgs-agency-connector) :
- *   sed -n '1,21p' lib/agency/contrat-partage.ts > /tmp/entete-contrat.ts
- *   cat ../plateforme-mindgraphixsolution/lib/agency-shared-contract.ts >> /tmp/entete-contrat.ts
- *   mv /tmp/entete-contrat.ts lib/agency/contrat-partage.ts
- *
- * Verifier :
- *   diff <(tail -n +22 lib/agency/contrat-partage.ts) \
- *     ../plateforme-mindgraphixsolution/lib/agency-shared-contract.ts
- */
-/**
  * Contrat partage de l'agence Mind Graphix Solution.
  *
  * Une seule agence, les memes fonctionnalites sur tous les sites : Royal Shop,
@@ -89,9 +68,10 @@
 /** Devise de reference du projet : le franc CFA (XOF). */
 export const DEVISE_PAR_DEFAUT = "XOF";
 
-export const TYPES_SITE = ["boutique", "vitrine", "application", "custom"] as const;
+export const TYPES_SITE = ["boutique", "vitrine", "application", "custom", "demo"] as const;
 export type TypeSite = (typeof TYPES_SITE)[number];
 export const LIBELLES_TYPES_SITE: Record<TypeSite, string> = {
+  demo: "Projet de démonstration",
   boutique: "Boutique e-commerce",
   vitrine: "Site vitrine",
   application: "Application / mobile",

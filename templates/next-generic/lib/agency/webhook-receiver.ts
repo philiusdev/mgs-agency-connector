@@ -3,7 +3,7 @@
 // La plateforme peut envoyer des webhooks vers `/api/agency/webhook` du site.
 // Ce module valide la signature HMAC et purge le cache de l'agence si nécessaire.
 
-import { verifierSignatureWebhook } from "../webhooks/signing";
+import { verifierSignatureWebhook } from "./webhook-signing";
 import { purgerCacheAgence } from "./space";
 
 /**
